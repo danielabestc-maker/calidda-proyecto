@@ -1,0 +1,1785 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cálidda | Teams IA - Gestión Documental</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        calidda: {
+                            navy: '#003A70',
+                            blue: '#005587',
+                            sky: '#00AEEF',
+                            teal: '#00A396',
+                            mint: '#E6F6F4',
+                            green: '#78BE20',
+                            bg: '#F8FAFC'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .excel-table th, .excel-table td {
+            border: 1px solid #cbd5e1;
+        }
+        @keyframes scanBar {
+            0% { width: 10%; }
+            50% { width: 75%; }
+            100% { width: 100%; }
+        }
+        .animate-scan {
+            animation: scanBar 0.8s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-calidda-bg text-slate-800 font-sans antialiased min-h-screen">
+
+    <!-- Notificación Flotante -->
+    <div id="toastContainer" class="fixed bottom-24 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- =====================================================================
+         MODAL DE PREVISUALIZACIÓN DE CONTRATO MARCO (CM) / PDF EN LÍNEA
+         ===================================================================== -->
+    <div id="pdfPreviewModal" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-white w-full max-w-5xl h-[88vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+            <!-- Barra Superior del Visor -->
+            <div class="bg-calidda-navy text-white px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 rounded-xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center shrink-0">
+                        <i class="ph-fill ph-file-pdf text-rose-300 text-xl"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-bold uppercase tracking-wider bg-calidda-sky/20 text-calidda-sky px-2 py-0.5 rounded">Vista Previa Directa CM</span>
+                            <span id="modalCmBadge" class="text-[11px] font-mono text-sky-200"></span>
+                        </div>
+                        <h3 id="modalPdfTitle" class="text-sm font-bold truncate mt-0.5">Contrato_Marco.pdf</h3>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <span class="hidden sm:inline-flex items-center gap-1 text-[11px] text-sky-200 bg-white/10 px-2.5 py-1 rounded-lg">
+                        <i class="ph-fill ph-cloud-check text-calidda-green"></i> Leído desde OneDrive
+                    </span>
+                    <button type="button" onclick="closePdfPreview()" class="bg-white/10 hover:bg-rose-500 text-white px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="ph-bold ph-x text-sm"></i>
+                        <span>Cerrar</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Cuerpo del Visor (PDF real subido o Ficha Oficial de CM simulada) -->
+            <div id="modalPdfBody" class="flex-1 bg-slate-200 overflow-y-auto flex items-center justify-center p-2 sm:p-4">
+                <!-- Contenido dinámico -->
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         ASISTENTE FLOTANTE (PERSONA + NUBE INTERACTIVA DE SIGUIENTE MOVIMIENTO)
+         ===================================================================== -->
+    <div class="fixed bottom-5 right-5 z-40 flex flex-col items-end">
+        <!-- Nube / Globo de Diálogo Interactivo -->
+        <div id="assistantCloud" class="hidden mb-3 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border-2 border-calidda-sky/40 overflow-hidden transition-all">
+            <div class="bg-calidda-navy text-white px-4 py-3 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-calidda-green animate-pulse"></span>
+                    <div>
+                        <h4 class="text-xs font-bold leading-tight">Guía Operativa Cálidda</h4>
+                        <p class="text-[10px] text-sky-200">Pregunta cuál es tu siguiente movimiento</p>
+                    </div>
+                </div>
+                <button type="button" onclick="toggleAssistant()" class="text-white/80 hover:text-white cursor-pointer p-1">
+                    <i class="ph-bold ph-x text-sm"></i>
+                </button>
+            </div>
+
+            <!-- Historial de Respuestas en la Nube -->
+            <div id="assistantMessages" class="p-3.5 max-h-60 overflow-y-auto space-y-2.5 bg-slate-50 text-xs">
+                <div class="bg-white border border-slate-200 rounded-xl p-3 text-slate-700 shadow-2xs">
+                    <p class="font-bold text-calidda-navy mb-1">¡Hola! Soy tu guía de flujo SAP/Teams 👋</p>
+                    <p>Pregúntame en qué paso estás (Cotización, SOLPED, OC/OE, CM o HES) o escribe un RUC para decirte <strong>exactamente qué movimiento sigue</strong>.</p>
+                </div>
+            </div>
+
+            <!-- Preguntas Rápidas para Demo -->
+            <div class="px-3 py-2 bg-white border-t border-slate-100 flex flex-wrap gap-1.5">
+                <button type="button" onclick="askAssistantQuick('¿Cómo funciona la subida automática a OneDrive?')"
+                        class="text-[10px] font-semibold bg-blue-50 hover:bg-blue-100 text-calidda-blue px-2 py-1 rounded-lg border border-blue-200 transition cursor-pointer">
+                    ¿Subida a OneDrive?
+                </button>
+                <button type="button" onclick="askAssistantQuick('¿Qué hago si está Por comprometer?')"
+                        class="text-[10px] font-semibold bg-sky-50 hover:bg-sky-100 text-calidda-navy px-2 py-1 rounded-lg border border-sky-200 transition cursor-pointer">
+                    ¿Por comprometer?
+                </button>
+                <button type="button" onclick="askAssistantQuick('¿Qué sigue después de la SOLPED?')"
+                        class="text-[10px] font-semibold bg-sky-50 hover:bg-sky-100 text-calidda-navy px-2 py-1 rounded-lg border border-sky-200 transition cursor-pointer">
+                    ¿Después de SOLPED?
+                </button>
+                <button type="button" onclick="askAssistantQuick('¿Cuándo se hace la HES?')"
+                        class="text-[10px] font-semibold bg-sky-50 hover:bg-sky-100 text-calidda-navy px-2 py-1 rounded-lg border border-sky-200 transition cursor-pointer">
+                    ¿Cuándo hacer HES?
+                </button>
+            </div>
+
+            <!-- Input de Pregunta -->
+            <form onsubmit="handleAssistantSubmit(event)" class="p-2.5 bg-white border-t border-slate-200 flex gap-1.5">
+                <input type="text" id="assistantInput" placeholder="Ej: Ya tengo la OC, ¿qué sigue? o pon RUC..."
+                       class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-calidda-sky">
+                <button type="submit" class="bg-calidda-navy hover:bg-calidda-sky text-white px-3 py-2 rounded-xl transition cursor-pointer flex items-center justify-center">
+                    <i class="ph-bold ph-paper-plane-right text-sm"></i>
+                </button>
+            </form>
+        </div>
+
+        <!-- Botón Avatar Persona + Nube -->
+        <button type="button" onclick="toggleAssistant()"
+                class="group flex items-center gap-2.5 bg-calidda-navy hover:bg-calidda-blue text-white pl-3.5 pr-2 py-2 rounded-full shadow-lg border-2 border-calidda-sky transition cursor-pointer">
+            <div class="text-right">
+                <span class="block text-[11px] font-bold leading-tight">¿Qué movimiento sigue?</span>
+                <span class="block text-[10px] text-calidda-sky font-medium">Pregúntame aquí</span>
+            </div>
+            <!-- Ilustración SVG de Persona Asistente -->
+            <div class="w-10 h-10 rounded-full bg-calidda-sky/20 border border-calidda-sky flex items-center justify-center shrink-0 overflow-hidden">
+                <svg viewBox="0 0 64 64" class="w-9 h-9" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="32" cy="32" r="30" fill="#00AEEF" fill-opacity="0.25"/>
+                    <!-- Cuerpo / Saco corporativo -->
+                    <path d="M14 58C14 47.5 22 42 32 42C42 42 50 47.5 50 58" fill="#003A70"/>
+                    <path d="M27 42L32 51L37 42" fill="#FFFFFF"/>
+                    <!-- Cabeza -->
+                    <circle cx="32" cy="27" r="11" fill="#FDE6D8"/>
+                    <!-- Cabello -->
+                    <path d="M21 26C21 18.5 26 14 32 14C38 14 43 18.5 43 26C43 22 39 19 32 19C25 19 21 22 21 26Z" fill="#1E293B"/>
+                    <!-- Ojos y sonrisa -->
+                    <circle cx="28.5" cy="26.5" r="1.4" fill="#0F172A"/>
+                    <circle cx="35.5" cy="26.5" r="1.4" fill="#0F172A"/>
+                    <path d="M28.5 31C29.8 32.5 34.2 32.5 35.5 31" stroke="#0F172A" stroke-width="1.8" stroke-linecap="round"/>
+                    <!-- Auricular / Diadema Teams -->
+                    <path d="M20 26V29" stroke="#78BE20" stroke-width="2.5" stroke-linecap="round"/>
+                    <path d="M20 29L26 32" stroke="#78BE20" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+            </div>
+        </button>
+    </div>
+
+    <!-- Encabezado Minimalista -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-calidda-navy text-white flex items-center justify-center">
+                    <i class="ph-fill ph-flame text-calidda-teal text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-calidda-navy leading-tight">Cálidda • Conector IA Teams + OneDrive</h1>
+                    <p class="text-xs text-slate-500">Clasificación documental, archivo automático en OneDrive y Excel Maestro SAP</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1.5 text-xs font-medium text-[#5B5FC7] bg-indigo-50 px-3 py-1.5 rounded-full border border-indigo-100">
+                    <i class="ph-fill ph-microsoft-teams-logo text-base"></i>
+                    <span>Teams IA</span>
+                </div>
+                <div class="flex items-center gap-1.5 text-xs font-medium text-[#0078D4] bg-sky-50 px-3 py-1.5 rounded-full border border-sky-200">
+                    <i class="ph-fill ph-cloud-check text-base"></i>
+                    <span>OneDrive Sync Activo</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenedor Principal: 3 Bloques Verticales -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+
+        <!-- =====================================================================
+             PANEL SUPERIOR: BARRA DE CONTROL PRESUPUESTAL ANUAL (INICIO + TRASLADOS)
+             ===================================================================== -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-calidda-teal/15 text-calidda-teal flex items-center justify-center shrink-0">
+                        <i class="ph-fill ph-chart-pie-slice text-xl"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-sm sm:text-base font-bold text-calidda-navy">Control Presupuestal Anual 2026 — Comunicación Externa y Reputación</h2>
+                        <p class="text-xs text-slate-500">Ingresa el presupuesto inicial y los traslados recibidos para calcular el total anual y el avance de ejecución</p>
+                    </div>
+                </div>
+
+                <!-- Entradas Editables: Presupuesto Inicio de Año + Traslados = Presupuesto Total -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                        <label for="inputInitialBudget" class="block text-[10px] font-bold uppercase text-slate-500">1. Presupuesto Inicio de Año (S/)</label>
+                        <input type="number" id="inputInitialBudget" value="250000" step="100" min="0" oninput="updateBudgetTracker()"
+                               class="w-full bg-transparent font-bold text-sm text-calidda-navy focus:outline-none mt-0.5">
+                    </div>
+
+                    <div class="bg-sky-50/70 border border-sky-200 rounded-xl px-3 py-2">
+                        <label for="inputBudgetTransfers" class="block text-[10px] font-bold uppercase text-calidda-blue">2. Traslados Presupuestales (S/)</label>
+                        <input type="number" id="inputBudgetTransfers" value="35000" step="100" oninput="updateBudgetTracker()"
+                               class="w-full bg-transparent font-bold text-sm text-calidda-blue focus:outline-none mt-0.5">
+                    </div>
+
+                    <div class="bg-calidda-navy text-white rounded-xl px-3.5 py-2 flex flex-col justify-center">
+                        <span class="block text-[10px] font-semibold uppercase text-sky-200">Presupuesto Total Año (1 + 2)</span>
+                        <span id="displayTotalBudget" class="font-bold text-sm sm:text-base text-white mt-0.5">S/ 285,000.00</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Barra Visual de Ejecución Presupuestal -->
+            <div class="mt-4 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span class="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            <span>Liberado (HES): <strong id="budgetUsedLiberado" class="text-emerald-700">S/ 0.00</strong></span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                            <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+                            <span>Comprometido (SOLPED/OE): <strong id="budgetUsedComprometido" class="text-blue-700">S/ 0.00</strong></span>
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                            <span>Por comprometer: <strong id="budgetPendingPorComprometer" class="text-amber-700">S/ 0.00</strong></span>
+                        </span>
+                    </div>
+
+                    <div class="text-right">
+                        <span class="text-slate-500">Usado en el año (Liberado + Comprometido): </span>
+                        <strong id="budgetTotalUsed" class="text-calidda-navy text-sm">S/ 0.00</strong>
+                        <span id="budgetPercentBadge" class="ml-1.5 bg-calidda-mint text-calidda-teal font-bold px-2 py-0.5 rounded-full text-[11px]">0.0%</span>
+                    </div>
+                </div>
+
+                <!-- Barra de Progreso Apilada -->
+                <div class="w-full h-4 bg-slate-100 rounded-full overflow-hidden border border-slate-200 flex">
+                    <div id="barLiberado" class="bg-emerald-500 h-full transition-all duration-500" style="width: 0%" title="Liberado"></div>
+                    <div id="barComprometido" class="bg-blue-500 h-full transition-all duration-500" style="width: 0%" title="Comprometido"></div>
+                    <div id="barPorComprometer" class="bg-amber-400/80 h-full transition-all duration-500" style="width: 0%" title="Por comprometer (proyectado)"></div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-0.5">
+                    <span>* Los registros en estado <strong>Anulado</strong> no consumen presupuesto. (Tipo de cambio referencial USD: S/ 3.75)</span>
+                    <span>Saldo Disponible Real: <strong id="budgetRemaining" class="text-slate-800 text-xs">S/ 0.00</strong></span>
+                </div>
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             BLOQUE 1: CARGA DE DOCUMENTO, CLASIFICACIÓN IA Y ARCHIVO EN ONEDRIVE
+             ===================================================================== -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-calidda-navy text-white text-xs font-bold flex items-center justify-center">1</span>
+                    <div>
+                        <h2 class="text-base font-bold text-calidda-navy">Subir Archivo, Clasificar con IA y Guardar en OneDrive</h2>
+                        <p class="text-xs text-slate-500">La IA extrae los campos SAP, actualiza el Excel Maestro y archiva el PDF en su carpeta de OneDrive</p>
+                    </div>
+                </div>
+                <!-- Botones rápidos de prueba para demo -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-[11px] text-slate-400">Probar lectura IA:</span>
+                    <button type="button" onclick="simulateFileDrop('Cotizacion_AgenciaImpulso.pdf', 'Cotización')" class="text-xs bg-slate-100 hover:bg-calidda-mint hover:text-calidda-teal text-slate-700 px-2.5 py-1 rounded-lg transition cursor-pointer font-medium">
+                        Cotización
+                    </button>
+                    <button type="button" onclick="simulateFileDrop('CM_4600001892_AgenciaImpulso.pdf', 'CM')" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 px-2.5 py-1 rounded-lg transition cursor-pointer font-semibold flex items-center gap-1">
+                        <i class="ph-fill ph-file-pdf text-rose-500"></i>
+                        <span>CM (PDF)</span>
+                    </button>
+                    <button type="button" onclick="simulateFileDrop('SOLPED_10048920_ElComercio.pdf', 'SOLPED')" class="text-xs bg-slate-100 hover:bg-calidda-mint hover:text-calidda-teal text-slate-700 px-2.5 py-1 rounded-lg transition cursor-pointer font-medium">
+                        SOLPED
+                    </button>
+                    <button type="button" onclick="simulateFileDrop('HES_50009412_EventosAndes.pdf', 'HES')" class="text-xs bg-slate-100 hover:bg-calidda-mint hover:text-calidda-teal text-slate-700 px-2.5 py-1 rounded-lg transition cursor-pointer font-medium">
+                        HES
+                    </button>
+                </div>
+            </div>
+
+            <!-- Zona de Carga Drag & Drop -->
+            <div id="dropZone" onclick="document.getElementById('fileInput').click()"
+                 class="border-2 border-dashed border-slate-300 hover:border-calidda-teal bg-slate-50/60 hover:bg-calidda-mint/20 rounded-xl p-5 text-center cursor-pointer transition">
+                <input type="file" id="fileInput" class="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onchange="handleRealFile(this.files)">
+                <i class="ph-duotone ph-cloud-arrow-up text-3xl text-calidda-teal mb-1.5"></i>
+                <p class="text-sm font-semibold text-slate-700">Haz clic para subir o arrastra el archivo aquí</p>
+                <p class="text-xs text-slate-400 mt-0.5">Se clasificará automáticamente y se enviará a <span class="font-mono text-[#0078D4]">OneDrive / Comunicacion_Externa / [Año] / [Proveedor] / [Tipo_Doc]</span></p>
+                
+                <!-- Barra de progreso simulada de IA + OneDrive -->
+                <div id="aiLoader" class="hidden max-w-md mx-auto mt-3">
+                    <p class="text-xs font-medium text-calidda-blue mb-1.5 flex items-center justify-center gap-1.5">
+                        <i class="ph-bold ph-sparkle animate-spin"></i>
+                        <span id="aiLoaderText">IA leyendo documento y preparando ruta OneDrive...</span>
+                    </p>
+                    <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                        <div id="aiProgressBar" class="bg-calidda-teal h-full w-0"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Formulario Completo de Campos del Excel Maestro -->
+            <form id="docForm" onsubmit="addDocumentToExcel(event)" class="mt-6 space-y-5 text-xs">
+                
+                <!-- Grupo A: Datos Generales del Servicio -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Archivo Adjunto (OneDrive)</label>
+                        <div class="flex gap-1.5">
+                            <input type="text" id="inputFileName" required placeholder="Ej: CM_4600001892.pdf"
+                                   class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-calidda-teal">
+                            <button type="button" id="btnPreviewCurrentFile" onclick="previewCurrentUploadedFile()" title="Previsualizar PDF sin abrir correo"
+                                    class="shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2.5 py-2 rounded-xl font-semibold text-xs flex items-center gap-1 transition cursor-pointer">
+                                <i class="ph-bold ph-eye text-sm"></i>
+                                <span>Ver PDF</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Categoría</label>
+                        <select id="inputCategory" required
+                                class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-calidda-teal">
+                            <option value="Prensa y Medios">Prensa y Medios</option>
+                            <option value="Eventos y Auspicios">Eventos y Auspicios</option>
+                            <option value="Branding y Marca Externa">Branding y Marca Externa</option>
+                            <option value="Reputación y Sostenibilidad">Reputación y Sostenibilidad</option>
+                            <option value="Producción Audiovisual / Digital">Producción Audiovisual / Digital</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">RUC del Proveedor</label>
+                        <input type="text" id="inputRuc" required maxlength="11" pattern="\d{11}" placeholder="Ej: 20512348901"
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-calidda-teal">
+                    </div>
+
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Proveedor (Razón Social)</label>
+                        <input type="text" id="inputProvider" required placeholder="Nombre del proveedor"
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-calidda-teal">
+                    </div>
+
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Concepto</label>
+                        <input type="text" id="inputConcept" required placeholder="Ej: Campaña institucional Q4"
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-calidda-teal">
+                    </div>
+
+                    <div class="sm:col-span-2">
+                        <label class="block font-semibold text-slate-700 mb-1">Descripción Detallada</label>
+                        <input type="text" id="inputDescription" required placeholder="Detalle del servicio contratado, entregables o alcance..."
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-calidda-teal">
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2">
+                        <div class="col-span-1">
+                            <label class="block font-semibold text-slate-700 mb-1">Moneda</label>
+                            <select id="inputCurrency" class="w-full bg-white border border-slate-300 rounded-xl px-2 py-2 text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-calidda-teal">
+                                <option value="S/">S/</option>
+                                <option value="USD">USD</option>
+                            </select>
+                        </div>
+                        <div class="col-span-2">
+                            <label class="block font-semibold text-slate-700 mb-1">Monto</label>
+                            <input type="number" id="inputAmount" required step="0.01" min="0" placeholder="0.00"
+                                   class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-calidda-teal">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Grupo B: Trazabilidad Documental SAP (SOLPED, CM, OE, HES) -->
+                <div class="bg-blue-50/50 border border-blue-200/80 rounded-xl p-4">
+                    <h3 class="font-bold text-calidda-navy text-xs mb-3 flex items-center gap-1.5">
+                        <i class="ph-bold ph-file-text text-calidda-blue text-base"></i>
+                        <span>Datos Documentales SAP (SOLPED, Contrato Marco, OE y HES)</span>
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                        <!-- SOLPED + Fecha -->
+                        <div class="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2">
+                            <span class="text-[11px] font-bold text-calidda-navy block">SOLPED y Fecha</span>
+                            <input type="text" id="inputSolpedNum" placeholder="N° SOLPED (ej. 10045821)"
+                                   class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono">
+                            <input type="date" id="inputSolpedDate" title="Fecha de SOLPED"
+                                   class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">
+                        </div>
+
+                        <!-- CM + Fecha Inicio y Final -->
+                        <div class="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2">
+                            <span class="text-[11px] font-bold text-calidda-navy block">CM (Inicio y Final)</span>
+                            <input type="text" id="inputCmNum" placeholder="N° CM (ej. 4600001892)"
+                                   class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono">
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <div>
+                                    <label class="text-[9px] text-slate-400 block">Inicio CM</label>
+                                    <input type="date" id="inputCmStart" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-1 text-[11px]">
+                                </div>
+                                <div>
+                                    <label class="text-[9px] text-slate-400 block">Final CM</label>
+                                    <input type="date" id="inputCmEnd" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-1 text-[11px]">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- OE + Fecha -->
+                        <div class="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2">
+                            <span class="text-[11px] font-bold text-calidda-navy block">OE / OC y Fecha</span>
+                            <input type="text" id="inputOeNum" placeholder="N° OE / OC (ej. 450019283)"
+                                   class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono">
+                            <input type="date" id="inputOeDate" title="Fecha de OE"
+                                   class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">
+                        </div>
+
+                        <!-- HES + Fecha -->
+                        <div class="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2">
+                            <span class="text-[11px] font-bold text-calidda-navy block">HES y Fecha</span>
+                            <input type="text" id="inputHesNum" placeholder="N° HES (ej. 50009412)"
+                                   class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono">
+                            <input type="date" id="inputHesDate" title="Fecha de HES"
+                                   class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Grupo C: Estatus SAP (Liberado, Por comprometer, Comprometido, Anulado), Estatus Proceso y Observación -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                    <!-- Estatus del SAP (4 opciones) -->
+                    <div class="lg:col-span-7 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-2.5">
+                            <label class="font-bold text-calidda-navy text-xs flex items-center gap-1.5">
+                                <i class="ph-fill ph-database text-calidda-teal text-base"></i>
+                                <span>Estatus del SAP</span>
+                            </label>
+                            <span id="budgetHintText" class="text-[11px] font-medium text-calidda-blue">
+                                Por comprometer: Para hacer la SOLPED.
+                            </span>
+                        </div>
+
+                        <input type="hidden" id="inputSapStatus" value="Por comprometer">
+
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="budgetSelectorGroup">
+                            <button type="button" onclick="selectSapStatus('Por comprometer')" data-budget="Por comprometer"
+                                    class="budget-opt text-left p-2 rounded-xl border-2 border-amber-500 bg-amber-50/80 transition cursor-pointer">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-amber-900 text-[11px]">Por comprometer</span>
+                                    <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                                </div>
+                                <p class="text-[10px] text-amber-800 mt-0.5 leading-tight">Para hacer SOLPED</p>
+                            </button>
+
+                            <button type="button" onclick="selectSapStatus('Comprometido')" data-budget="Comprometido"
+                                    class="budget-opt text-left p-2 rounded-xl border border-slate-200 bg-white hover:border-blue-400 transition cursor-pointer">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-slate-800 text-[11px]">Comprometido</span>
+                                    <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+                                </div>
+                                <p class="text-[10px] text-slate-500 mt-0.5 leading-tight">SOLPED / OE activa</p>
+                            </button>
+
+                            <button type="button" onclick="selectSapStatus('Liberado')" data-budget="Liberado"
+                                    class="budget-opt text-left p-2 rounded-xl border border-slate-200 bg-white hover:border-emerald-400 transition cursor-pointer">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-slate-800 text-[11px]">Liberado</span>
+                                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                                </div>
+                                <p class="text-[10px] text-slate-500 mt-0.5 leading-tight">HES ya realizada</p>
+                            </button>
+
+                            <button type="button" onclick="selectSapStatus('Anulado')" data-budget="Anulado"
+                                    class="budget-opt text-left p-2 rounded-xl border border-slate-200 bg-white hover:border-rose-400 transition cursor-pointer">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-slate-800 text-[11px]">Anulado</span>
+                                    <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                                </div>
+                                <p class="text-[10px] text-slate-500 mt-0.5 leading-tight">Servicio cancelado</p>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Estatus del Proceso + Observación -->
+                    <div class="lg:col-span-5 grid grid-cols-1 gap-2.5">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Estatus del Proceso</label>
+                                <select id="inputProcessStatus" required
+                                        class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-calidda-teal">
+                                    <option value="Cotización Recibida">Cotización Recibida</option>
+                                    <option value="En Creación SOLPED">En Creación SOLPED</option>
+                                    <option value="En Aprobación Compras">En Aprobación Compras</option>
+                                    <option value="En Ejecución (OE/OC)">En Ejecución (OE/OC)</option>
+                                    <option value="HES Emitida">HES Emitida</option>
+                                    <option value="Facturado / Pagado">Facturado / Pagado</option>
+                                    <option value="Anulado">Anulado</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-700 mb-1">Jefe / Solicitante</label>
+                                <input type="text" id="inputManager" list="managersList" required placeholder="Jefatura..."
+                                       class="w-full bg-white border border-slate-300 rounded-xl px-2.5 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-calidda-teal">
+                                <datalist id="managersList">
+                                    <option value="Jefatura Comunicación Externa">
+                                    <option value="Jefatura Reputación y Marca">
+                                    <option value="Subgerencia Comunicación">
+                                    <option value="Coord. Prensa y Medios">
+                                    <option value="Coord. Eventos y Auspicios">
+                                </datalist>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block font-semibold text-slate-700 mb-1">Observación</label>
+                            <input type="text" id="inputObservations" placeholder="Comentarios clave para el Excel Maestro..."
+                                   class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-calidda-teal">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Botón de Envío -->
+                <div class="pt-1 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div class="text-[11px] text-slate-500 flex items-center gap-1.5">
+                        <i class="ph-fill ph-folder-notch-open text-[#0078D4] text-base"></i>
+                        <span>Al procesar, el archivo se archiva en <strong>OneDrive Corporativo</strong> y actualiza el <strong>Excel Maestro</strong>.</span>
+                    </div>
+                    <button type="submit" class="w-full sm:w-auto bg-calidda-navy hover:bg-calidda-blue text-white font-semibold text-xs sm:text-sm px-6 py-3 rounded-xl shadow-xs transition flex items-center justify-center gap-2 cursor-pointer">
+                        <i class="ph-bold ph-cloud-arrow-up text-base"></i>
+                        <span>Subir a OneDrive y Ordenar en Excel</span>
+                    </button>
+                </div>
+            </form>
+
+            <!-- Barra de 4 Filtros de Estatus del SAP -->
+            <div class="mt-6 pt-5 border-t border-slate-100">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                        <i class="ph-bold ph-funnel text-calidda-blue"></i>
+                        <span>Filtrar por Estatus del SAP:</span>
+                    </span>
+                    <div class="flex flex-wrap gap-2" id="budgetFilterButtons">
+                        <button type="button" onclick="setSapFilter('Todos')" data-filter="Todos"
+                                class="filter-btn text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-800 text-white transition cursor-pointer ring-2 ring-calidda-navy ring-offset-1">
+                            Todos
+                        </button>
+                        <button type="button" onclick="setSapFilter('Por comprometer')" data-filter="Por comprometer"
+                                class="filter-btn text-xs font-semibold px-3 py-1.5 rounded-lg bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 transition cursor-pointer flex items-center gap-1.5">
+                            <span>Por comprometer</span>
+                            <span id="badgePorComprometer" class="bg-amber-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">0</span>
+                        </button>
+                        <button type="button" onclick="setSapFilter('Comprometido')" data-filter="Comprometido"
+                                class="filter-btn text-xs font-semibold px-3 py-1.5 rounded-lg bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100 transition cursor-pointer">
+                            Comprometido
+                        </button>
+                        <button type="button" onclick="setSapFilter('Liberado')" data-filter="Liberado"
+                                class="filter-btn text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition cursor-pointer">
+                            Liberado
+                        </button>
+                        <button type="button" onclick="setSapFilter('Anulado')" data-filter="Anulado"
+                                class="filter-btn text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100 transition cursor-pointer">
+                            Anulado
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Dashboard Desplegable Exclusivo para "Por comprometer" (Para hacer la SOLPED) -->
+                <div id="porComprometerDashboard" class="mt-4 bg-amber-50/70 border border-amber-200 rounded-xl p-4 transition-all">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-amber-200/80">
+                        <div class="flex items-center gap-2">
+                            <div class="w-7 h-7 rounded-lg bg-amber-500 text-white flex items-center justify-center">
+                                <i class="ph-bold ph-clipboard-text text-base"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-xs sm:text-sm font-bold text-amber-950">Dashboard: Servicios "Por comprometer" (Pendientes de SOLPED)</h3>
+                                <p class="text-[11px] text-amber-800">Cotizaciones aprobadas listas para generar su SOLPED en SAP</p>
+                            </div>
+                        </div>
+                        <span id="porComprometerCountText" class="text-xs font-bold text-amber-900 bg-amber-200/70 px-2.5 py-1 rounded-lg self-start sm:self-auto">
+                            0 pendientes
+                        </span>
+                    </div>
+
+                    <div id="porComprometerList" class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <!-- Tarjetas dinámicas -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             BLOQUE 2: CONSULTA RÁPIDA POR RUC Y REPOSITORIO ONEDRIVE
+             ===================================================================== -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-calidda-blue text-white text-xs font-bold flex items-center justify-center">2</span>
+                    <div>
+                        <h2 class="text-base font-bold text-calidda-navy">Consulta por RUC y Carpetas Ordenadas en OneDrive</h2>
+                        <p class="text-xs text-slate-500">Visualiza el estado SAP (SOLPED, CM, OE, HES) y la ruta automática donde OneDrive guardó los archivos</p>
+                    </div>
+                </div>
+
+                <!-- Ejemplos rápidos de RUC -->
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[11px] text-slate-400">RUCs activos:</span>
+                    <button type="button" onclick="searchRuc('20512348901')" class="text-xs bg-slate-100 hover:bg-calidda-mint hover:text-calidda-teal text-slate-700 px-2.5 py-1 rounded-lg font-mono transition cursor-pointer">20512348901</button>
+                    <button type="button" onclick="searchRuc('20604589122')" class="text-xs bg-slate-100 hover:bg-calidda-mint hover:text-calidda-teal text-slate-700 px-2.5 py-1 rounded-lg font-mono transition cursor-pointer">20604589122</button>
+                    <button type="button" onclick="searchRuc('20100128056')" class="text-xs bg-slate-100 hover:bg-calidda-mint hover:text-calidda-teal text-slate-700 px-2.5 py-1 rounded-lg font-mono transition cursor-pointer">20100128056</button>
+                </div>
+            </div>
+
+            <!-- Buscador -->
+            <div class="flex gap-2 max-w-lg">
+                <input type="text" id="rucSearchBox" maxlength="11" placeholder="Escribe el RUC de 11 dígitos..."
+                       oninput="searchRuc(this.value)"
+                       class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-calidda-teal">
+                <button type="button" onclick="searchRuc(document.getElementById('rucSearchBox').value)"
+                        class="bg-calidda-blue hover:bg-calidda-navy text-white font-medium text-sm px-5 py-2.5 rounded-xl transition cursor-pointer">
+                    Buscar
+                </button>
+            </div>
+
+            <!-- Tarjeta de Resultado por RUC -->
+            <div id="rucCardOutput" class="mt-5 bg-slate-50 rounded-xl border border-slate-200 p-5">
+                <!-- Se llena dinámicamente -->
+            </div>
+
+            <!-- Explorador Visual de Carpetas Ordenadas en OneDrive -->
+            <div class="mt-5 bg-[#F3F9FD] border border-sky-200 rounded-xl p-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-sky-200/80">
+                    <div class="flex items-center gap-2">
+                        <i class="ph-fill ph-cloud-check text-xl text-[#0078D4]"></i>
+                        <div>
+                            <h3 class="text-xs font-bold text-calidda-navy">Estructura Automática en OneDrive (Power Automate + Teams IA)</h3>
+                            <p class="text-[11px] text-slate-600 font-mono">OneDrive &gt; Cálidda_ComExterna &gt; 2026 &gt; [Categoría] &gt; [RUC_Proveedor]</p>
+                        </div>
+                    </div>
+                    <span class="text-[11px] font-semibold text-[#0078D4] bg-white px-2.5 py-1 rounded-lg border border-sky-200">
+                        Sincronizado en tiempo real
+                    </span>
+                </div>
+                <div id="oneDriveTree" class="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                    <!-- Carpetas dinámicas por proveedor -->
+                </div>
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             BLOQUE 3: EXCEL MAESTRO CONSOLIDADO (COLUMNAS OFICIALES EXACTAS)
+             ===================================================================== -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-calidda-green text-white text-xs font-bold flex items-center justify-center">3</span>
+                    <div>
+                        <h2 class="text-base font-bold text-calidda-navy">Excel Maestro Consolidado</h2>
+                        <p class="text-xs text-slate-500">Estructura completa: Categoría, Proveedor, Concepto, Descripción, Monto, Estatus SAP, Proceso, Observación, SOLPED, CM, OE y HES</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <span id="backendStatusPill" class="text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                        <span>Modo Vista Previa Local</span>
+                    </span>
+                    <button type="button" onclick="downloadExcelCSV()"
+                            class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-xs transition flex items-center justify-center gap-2 cursor-pointer shrink-0">
+                        <i class="ph-bold ph-microsoft-excel-logo text-lg"></i>
+                        <span>Descargar Excel (.CSV)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tabla Estilo Hoja de Cálculo Excel con Todas las Columnas Solicitadas -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse excel-table text-[11px]">
+                    <thead>
+                        <tr class="bg-slate-100 text-slate-700 font-bold uppercase text-[10px]">
+                            <th class="py-3 px-2.5 whitespace-nowrap">Categoría</th>
+                            <th class="py-3 px-2.5 whitespace-nowrap">Proveedor</th>
+                            <th class="py-3 px-2.5 whitespace-nowrap">Concepto</th>
+                            <th class="py-3 px-2.5 whitespace-nowrap">Descripción</th>
+                            <th class="py-3 px-2.5 text-right whitespace-nowrap">Monto (Moneda)</th>
+                            <th class="py-3 px-2.5 whitespace-nowrap">Estatus del SAP</th>
+                            <th class="py-3 px-2.5 whitespace-nowrap">Estatus del Proceso</th>
+                            <th class="py-3 px-2.5 whitespace-nowrap">Observación</th>
+                            <th class="py-3 px-2.5 whitespace-nowrap bg-blue-50/70">SOLPED (Fecha)</th>
+                            <th class="py-3 px-2.5 whitespace-nowrap bg-indigo-50/70">CM (Inicio - Final)</th>
+                            <th class="py-3 px-2.5 whitespace-nowrap bg-sky-50/70">OE (Fecha)</th>
+                            <th class="py-3 px-2.5 whitespace-nowrap bg-emerald-50/70">HES (Fecha)</th>
+                            <th class="py-3 px-2.5 whitespace-nowrap">Ruta OneDrive</th>
+                        </tr>
+                    </thead>
+                    <tbody id="excelTableBody" class="divide-y divide-slate-200 bg-white">
+                        <!-- Filas renderizadas por JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        let activeSapFilter = 'Todos';
+        let currentUploadedBlobUrl = null;
+        let currentUploadedFileName = '';
+        const API_BASE_URL = 'http://localhost:8000';
+        let backendOnline = false;
+
+        // Descripciones de los 4 Estatus del SAP
+        const SAP_STATUS_DESCRIPTIONS = {
+            'Por comprometer': 'Por comprometer: Cotización aprobada, pendiente de crear SOLPED.',
+            'Comprometido': 'Comprometido: Ya cuenta con SOLPED / OE reservando presupuesto.',
+            'Liberado': 'Liberado: La HES ya se realizó y el servicio está conformado.',
+            'Anulado': 'Anulado: Solicitud o documento cancelado sin efecto presupuestal.'
+        };
+
+        // Registros iniciales con todas las columnas solicitadas
+        let masterRecords = [
+            {
+                id: 1,
+                category: 'Branding y Marca Externa',
+                ruc: '20548912340',
+                provider: 'Estudio Creativo Norte S.A.C.',
+                concept: 'Campaña Institucional Navidad 2026',
+                description: 'Diseño de piezas gráficas, adaptaciones digitales y kit de marca.',
+                currency: 'S/',
+                amount: 14800.00,
+                sapStatus: 'Por comprometer',
+                processStatus: 'Cotización Recibida',
+                observations: 'Cotización validada por jefatura; lista para lanzar SOLPED.',
+                solpedNum: '',
+                solpedDate: '',
+                cmNum: '',
+                cmStart: '',
+                cmEnd: '',
+                oeNum: '',
+                oeDate: '',
+                hesNum: '',
+                hesDate: '',
+                manager: 'Jefatura Reputación y Marca',
+                fileName: 'Cotizacion_Campana_Navidad_Norte.pdf'
+            },
+            {
+                id: 2,
+                category: 'Prensa y Medios',
+                ruc: '20512348901',
+                provider: 'Agencia Impulso Comunicaciones S.A.C.',
+                concept: 'Plan de Medios y Difusión Noviembre',
+                description: 'Gestión de pauta en medios digitales y monitoreo de prensa.',
+                currency: 'S/',
+                amount: 18500.00,
+                sapStatus: 'Liberado',
+                processStatus: 'Facturado / Pagado',
+                observations: 'HES conformada al 100%; factura ingresada.',
+                solpedNum: '10045110',
+                solpedDate: '2026-10-20',
+                cmNum: '4600001892',
+                cmStart: '2026-01-15',
+                cmEnd: '2026-12-31',
+                oeNum: '450019102',
+                oeDate: '2026-10-25',
+                hesNum: '50009088',
+                hesDate: '2026-11-14',
+                manager: 'Jefatura Comunicación Externa',
+                fileName: 'HES_50009088_Impulso.pdf'
+            },
+            {
+                id: 3,
+                category: 'Eventos y Auspicios',
+                ruc: '20604589122',
+                provider: 'Eventos & Producciones Andes S.A.C.',
+                concept: 'Activación Comunitaria Lima Norte',
+                description: 'Producción integral, toldos, sonido y anfitrionas para feria vecinal.',
+                currency: 'S/',
+                amount: 19200.00,
+                sapStatus: 'Por comprometer',
+                processStatus: 'En Creación SOLPED',
+                observations: 'Falta asignar centro de costo y emitir SOLPED.',
+                solpedNum: '',
+                solpedDate: '',
+                cmNum: '4600002105',
+                cmStart: '2026-03-01',
+                cmEnd: '2027-02-28',
+                oeNum: '',
+                oeDate: '',
+                hesNum: '',
+                hesDate: '',
+                manager: 'Coord. Eventos y Auspicios',
+                fileName: 'Cotizacion_Activacion_Andes.pdf'
+            },
+            {
+                id: 4,
+                category: 'Eventos y Auspicios',
+                ruc: '20604589122',
+                provider: 'Eventos & Producciones Andes S.A.C.',
+                concept: 'Foro Sostenibilidad y Gas Natural',
+                description: 'Montaje de escenario, pantallas LED y catering corporativo.',
+                currency: 'S/',
+                amount: 24300.00,
+                sapStatus: 'Liberado',
+                processStatus: 'HES Emitida',
+                observations: 'HES liberada; enviado código al proveedor para facturación.',
+                solpedNum: '10045390',
+                solpedDate: '2026-10-28',
+                cmNum: '4600002105',
+                cmStart: '2026-03-01',
+                cmEnd: '2027-02-28',
+                oeNum: '450019244',
+                oeDate: '2026-11-02',
+                hesNum: '50009124',
+                hesDate: '2026-11-12',
+                manager: 'Coord. Eventos y Auspicios',
+                fileName: 'Acta_HES_50009124_Andes.pdf'
+            },
+            {
+                id: 5,
+                category: 'Prensa y Medios',
+                ruc: '20100128056',
+                provider: 'Empresa Editora El Comercio S.A.',
+                concept: 'Suplemento Especial Transición Energética',
+                description: 'Publicación de publirreportaje a doble página y banner web.',
+                currency: 'S/',
+                amount: 32000.00,
+                sapStatus: 'Comprometido',
+                processStatus: 'En Ejecución (OE/OC)',
+                observations: 'SOLPED y OE emitidas; publicación programada para fin de mes.',
+                solpedNum: '10045821',
+                solpedDate: '2026-11-04',
+                cmNum: '',
+                cmStart: '',
+                cmEnd: '',
+                oeNum: '450019310',
+                oeDate: '2026-11-08',
+                hesNum: '',
+                hesDate: '',
+                manager: 'Coord. Prensa y Medios',
+                fileName: 'OE_450019310_ElComercio.pdf'
+            },
+            {
+                id: 6,
+                category: 'Reputación y Sostenibilidad',
+                ruc: '20394857129',
+                provider: 'Consultora Reputación & Medios S.A.C.',
+                concept: 'Estudio Percepción Stakeholders Q3',
+                description: 'Encuesta cuantitativa y focus group (servicio reprogramado).',
+                currency: 'USD',
+                amount: 4500.00,
+                sapStatus: 'Anulado',
+                processStatus: 'Anulado',
+                observations: 'Anulado por reprogramación de cronograma hacia 2027.',
+                solpedNum: '10044902',
+                solpedDate: '2026-10-10',
+                cmNum: '',
+                cmStart: '',
+                cmEnd: '',
+                oeNum: '',
+                oeDate: '',
+                hesNum: '',
+                hesDate: '',
+                manager: 'Subgerencia Comunicación',
+                fileName: 'Solicitud_Anulacion_10044902.pdf'
+            }
+        ];
+
+        // Verificar si el servidor Backend Python está corriendo localmente
+        async function checkBackendConnection() {
+            const pill = document.getElementById('backendStatusPill');
+            try {
+                const res = await fetch(`${API_BASE_URL}/`);
+                if (res.ok) {
+                    backendOnline = true;
+                    if (pill) {
+                        pill.className = 'text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-1.5';
+                        pill.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>Backend Python + Excel .XLSX Conectado</span>';
+                    }
+                    const syncRes = await fetch(`${API_BASE_URL}/api/records`);
+                    const data = await syncRes.json();
+                    if (data.records && data.records.length > 0) {
+                        masterRecords = data.records;
+                        renderAllViews();
+                    }
+                }
+            } catch (err) {
+                backendOnline = false;
+            }
+        }
+
+        // Inicialización al cargar
+        window.onload = function() {
+            setupDragAndDrop();
+            selectSapStatus('Por comprometer');
+            renderAllViews();
+            searchRuc('20512348901');
+            checkBackendConnection();
+        };
+
+        // Renderizar dashboard "Por comprometer" + OneDrive + Tabla Excel + Barra Presupuestal
+        function renderAllViews() {
+            updateBudgetTracker();
+            renderPorComprometerDashboard();
+            renderOneDriveTree();
+            renderExcelTable();
+        }
+
+        // Calcular y actualizar la Barra de Control Presupuestal Anual (Inicio + Traslados)
+        function updateBudgetTracker() {
+            const initialBudget = parseFloat(document.getElementById('inputInitialBudget')?.value) || 0;
+            const transfers = parseFloat(document.getElementById('inputBudgetTransfers')?.value) || 0;
+            const totalBudget = initialBudget + transfers;
+
+            document.getElementById('displayTotalBudget').textContent = formatMoney('S/', totalBudget);
+
+            const USD_RATE = 3.75;
+            let liberadoSum = 0;
+            let comprometidoSum = 0;
+            let porComprometerSum = 0;
+
+            masterRecords.forEach(rec => {
+                const amountInSoles = rec.currency === 'USD' ? (rec.amount * USD_RATE) : rec.amount;
+                if (rec.sapStatus === 'Liberado') {
+                    liberadoSum += amountInSoles;
+                } else if (rec.sapStatus === 'Comprometido') {
+                    comprometidoSum += amountInSoles;
+                } else if (rec.sapStatus === 'Por comprometer') {
+                    porComprometerSum += amountInSoles;
+                }
+            });
+
+            const totalUsed = liberadoSum + comprometidoSum;
+            const remaining = totalBudget - totalUsed;
+            const usedPct = totalBudget > 0 ? Math.min((totalUsed / totalBudget) * 100, 100) : 0;
+
+            const pctLib = totalBudget > 0 ? Math.min((liberadoSum / totalBudget) * 100, 100) : 0;
+            const pctComp = totalBudget > 0 ? Math.min((comprometidoSum / totalBudget) * 100, Math.max(0, 100 - pctLib)) : 0;
+            const pctPorComp = totalBudget > 0 ? Math.min((porComprometerSum / totalBudget) * 100, Math.max(0, 100 - pctLib - pctComp)) : 0;
+
+            document.getElementById('budgetUsedLiberado').textContent = formatMoney('S/', liberadoSum);
+            document.getElementById('budgetUsedComprometido').textContent = formatMoney('S/', comprometidoSum);
+            document.getElementById('budgetPendingPorComprometer').textContent = formatMoney('S/', porComprometerSum);
+            document.getElementById('budgetTotalUsed').textContent = formatMoney('S/', totalUsed);
+            document.getElementById('budgetPercentBadge').textContent = `${usedPct.toFixed(1)}% usado`;
+
+            const remEl = document.getElementById('budgetRemaining');
+            remEl.textContent = formatMoney('S/', remaining);
+            remEl.className = remaining < 0 ? 'text-rose-600 font-bold text-xs' : 'text-emerald-700 font-bold text-xs';
+
+            document.getElementById('barLiberado').style.width = `${pctLib}%`;
+            document.getElementById('barComprometido').style.width = `${pctComp}%`;
+            document.getElementById('barPorComprometer').style.width = `${pctPorComp}%`;
+        }
+
+        // Generar ruta estructurada de OneDrive para cada registro
+        function buildOneDrivePath(rec) {
+            const cleanCat = (rec.category || 'General').replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]/g, '_');
+            const cleanProv = (rec.provider || 'Proveedor').split(' ').slice(0, 2).join('_').replace(/[^a-zA-Z0-9]/g, '');
+            return `OneDrive/Cálidda_ComExterna/2026/${cleanCat}/${rec.ruc}_${cleanProv}/${rec.fileName}`;
+        }
+
+        // Seleccionar uno de los 4 Estatus del SAP en el formulario
+        function selectSapStatus(status) {
+            document.getElementById('inputSapStatus').value = status;
+            document.getElementById('budgetHintText').textContent = SAP_STATUS_DESCRIPTIONS[status] || '';
+
+            const styles = {
+                'Por comprometer': 'border-2 border-amber-500 bg-amber-50/80',
+                'Comprometido': 'border-2 border-blue-500 bg-blue-50/80',
+                'Liberado': 'border-2 border-emerald-500 bg-emerald-50/80',
+                'Anulado': 'border-2 border-rose-500 bg-rose-50/80'
+            };
+
+            document.querySelectorAll('.budget-opt').forEach(btn => {
+                const val = btn.getAttribute('data-budget');
+                btn.className = 'budget-opt text-left p-2 rounded-xl transition cursor-pointer ' +
+                    (val === status ? styles[val] : 'border border-slate-200 bg-white hover:border-slate-300');
+            });
+
+            if (status === 'Por comprometer') {
+                document.getElementById('porComprometerDashboard').classList.remove('hidden');
+            }
+        }
+
+        // Aplicar filtro de Estatus del SAP
+        function setSapFilter(filterVal) {
+            activeSapFilter = filterVal;
+            const dashboard = document.getElementById('porComprometerDashboard');
+
+            if (filterVal === 'Por comprometer' || filterVal === 'Todos') {
+                dashboard.classList.remove('hidden');
+            } else {
+                dashboard.classList.add('hidden');
+            }
+
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                const f = btn.getAttribute('data-filter');
+                if (f === filterVal) {
+                    btn.classList.add('ring-2', 'ring-calidda-navy', 'ring-offset-1');
+                } else {
+                    btn.classList.remove('ring-2', 'ring-calidda-navy', 'ring-offset-1');
+                }
+            });
+
+            renderExcelTable();
+        }
+
+        // Convertir un registro "Por comprometer" a "Comprometido" (SOLPED creada) con un clic
+        function markAsComprometido(recordId) {
+            const idx = masterRecords.findIndex(r => r.id === recordId);
+            if (idx === -1) return;
+
+            masterRecords[idx].sapStatus = 'Comprometido';
+            masterRecords[idx].processStatus = 'En Aprobación Compras';
+            if (!masterRecords[idx].solpedNum) {
+                masterRecords[idx].solpedNum = '1004' + Math.floor(6000 + Math.random() * 3999);
+                masterRecords[idx].solpedDate = '2026-11-17';
+            }
+
+            renderAllViews();
+            searchRuc(masterRecords[idx].ruc);
+            showToast(`SOLPED ${masterRecords[idx].solpedNum} creada: "${masterRecords[idx].provider}" pasó a Comprometido.`);
+        }
+
+        // Renderizar tarjetas del Dashboard "Por comprometer"
+        function renderPorComprometerDashboard() {
+            const pendingList = masterRecords.filter(r => r.sapStatus === 'Por comprometer');
+
+            document.getElementById('badgePorComprometer').textContent = pendingList.length;
+            document.getElementById('porComprometerCountText').textContent =
+                `${pendingList.length} pendiente${pendingList.length === 1 ? '' : 's'} de SOLPED`;
+
+            const container = document.getElementById('porComprometerList');
+            if (pendingList.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full bg-white/80 border border-amber-200/70 rounded-xl p-4 text-center text-xs text-slate-600">
+                        No hay servicios pendientes en <strong>"Por comprometer"</strong>. ¡Todo tiene SOLPED o está gestionado!
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = pendingList.map(item => `
+                <div class="bg-white border border-amber-200 rounded-xl p-3.5 shadow-2xs flex flex-col justify-between gap-3">
+                    <div>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[10px] font-bold text-calidda-blue bg-blue-50 px-2 py-0.5 rounded">${item.category}</span>
+                            <span class="text-[11px] font-mono text-slate-500">RUC: ${item.ruc}</span>
+                        </div>
+                        <h4 class="text-xs font-bold text-calidda-navy mt-1.5">${item.provider} — <span class="font-medium text-slate-700">${item.concept}</span></h4>
+                        <p class="text-[11px] text-slate-500 mt-0.5">${item.description}</p>
+                        ${item.observations ? `<p class="text-[11px] text-amber-900 bg-amber-50/80 px-2 py-1 rounded mt-1.5 italic">Obs: "${item.observations}"</p>` : ''}
+                    </div>
+
+                    <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                        <div>
+                            <span class="text-[10px] text-slate-400 block">Monto a comprometer</span>
+                            <span class="text-xs font-bold text-slate-800">${formatMoney(item.currency, item.amount)}</span>
+                        </div>
+                        <button type="button" onclick="markAsComprometido(${item.id})"
+                                class="bg-calidda-blue hover:bg-calidda-navy text-white text-[11px] font-semibold px-3 py-1.5 rounded-lg transition flex items-center gap-1 cursor-pointer">
+                            <i class="ph-bold ph-check"></i>
+                            <span>Ya hice SOLPED (Comprometer)</span>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Renderizar árbol visual de carpetas sincronizadas en OneDrive
+        function renderOneDriveTree() {
+            const treeContainer = document.getElementById('oneDriveTree');
+            const folders = {};
+            masterRecords.forEach(r => {
+                const key = `${r.ruc} - ${r.provider}`;
+                if (!folders[key]) {
+                    folders[key] = { category: r.category, ruc: r.ruc, provider: r.provider, files: [] };
+                }
+                folders[key].files.push(r.fileName);
+            });
+
+            treeContainer.innerHTML = Object.values(folders).map(f => `
+                <div onclick="searchRuc('${f.ruc}')" class="bg-white border border-sky-200/90 hover:border-[#0078D4] rounded-xl p-3 cursor-pointer transition shadow-2xs">
+                    <div class="flex items-center gap-2">
+                        <i class="ph-fill ph-folder text-lg text-[#0078D4] shrink-0"></i>
+                        <div class="min-w-0">
+                            <p class="font-bold text-slate-800 truncate">${f.provider}</p>
+                            <p class="text-[10px] text-slate-500 truncate">${f.category} • RUC ${f.ruc}</p>
+                        </div>
+                    </div>
+                    <div class="mt-2 pt-2 border-t border-slate-100 space-y-1">
+                        ${f.files.map(fn => `
+                            <div class="flex items-center gap-1.5 text-[11px] text-slate-600 truncate">
+                                <i class="ph-fill ph-file-pdf text-rose-500 shrink-0"></i>
+                                <span class="truncate">${fn}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Notificación discreta
+        function showToast(msg) {
+            const container = document.getElementById('toastContainer');
+            const el = document.createElement('div');
+            el.className = 'bg-calidda-navy text-white text-xs font-medium px-4 py-3 rounded-xl shadow-lg border-l-4 border-calidda-teal flex items-center gap-2 pointer-events-auto transition-opacity duration-300';
+            el.innerHTML = `<i class="ph-fill ph-cloud-check text-calidda-sky text-base"></i><span>${msg}</span>`;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 300);
+            }, 3800);
+        }
+
+        // Configurar Drag & Drop
+        function setupDragAndDrop() {
+            const zone = document.getElementById('dropZone');
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(evt => {
+                zone.addEventListener(evt, e => { e.preventDefault(); e.stopPropagation(); });
+            });
+            ['dragenter', 'dragover'].forEach(evt => {
+                zone.addEventListener(evt, () => zone.classList.add('border-calidda-teal', 'bg-calidda-mint/30'));
+            });
+            ['dragleave', 'drop'].forEach(evt => {
+                zone.addEventListener(evt, () => zone.classList.remove('border-calidda-teal', 'bg-calidda-mint/30'));
+            });
+            zone.addEventListener('drop', e => {
+                if (e.dataTransfer.files.length > 0) {
+                    handleRealFile(e.dataTransfer.files);
+                }
+            });
+        }
+
+        // Procesar archivo real seleccionado
+        function handleRealFile(files) {
+            if (!files || files.length === 0) return;
+            const file = files[0];
+            const fileName = file.name;
+            const lower = fileName.toLowerCase();
+
+            if (currentUploadedBlobUrl) {
+                URL.revokeObjectURL(currentUploadedBlobUrl);
+            }
+            currentUploadedBlobUrl = URL.createObjectURL(file);
+            currentUploadedFileName = fileName;
+
+            let detectedType = 'Cotización';
+            if (lower.includes('cm') || lower.includes('contrato') || lower.includes('marco')) detectedType = 'CM';
+            else if (lower.includes('hes') || lower.includes('ges')) detectedType = 'HES';
+            else if (lower.includes('solped') || lower.includes('solpet')) detectedType = 'SOLPED';
+            else if (lower.includes('oe') || lower.includes('oc')) detectedType = 'OE';
+
+            simulateFileDrop(fileName, detectedType, true);
+        }
+
+        // Simular lectura con IA y autocompletar campos del Excel Maestro
+        function simulateFileDrop(fileName, docType, isRealFile = false) {
+            if (!isRealFile) {
+                currentUploadedBlobUrl = null;
+                currentUploadedFileName = fileName;
+            }
+
+            const loader = document.getElementById('aiLoader');
+            const bar = document.getElementById('aiProgressBar');
+            const text = document.getElementById('aiLoaderText');
+
+            loader.classList.remove('hidden');
+            bar.classList.remove('animate-scan');
+            void bar.offsetWidth;
+            bar.classList.add('animate-scan');
+            text.textContent = `IA leyendo "${fileName}" y asignando carpeta OneDrive...`;
+
+            setTimeout(() => {
+                loader.classList.add('hidden');
+                document.getElementById('inputFileName').value = fileName;
+
+                if (docType === 'Cotización') {
+                    document.getElementById('inputCategory').value = 'Prensa y Medios';
+                    document.getElementById('inputRuc').value = '20512348901';
+                    document.getElementById('inputProvider').value = 'Agencia Impulso Comunicaciones S.A.C.';
+                    document.getElementById('inputConcept').value = 'Campaña Reputación Corporativa Q4';
+                    document.getElementById('inputDescription').value = 'Servicio de difusión en medios regionales y notas de prensa.';
+                    document.getElementById('inputAmount').value = '16500.00';
+                    document.getElementById('inputManager').value = 'Jefatura Comunicación Externa';
+                    document.getElementById('inputProcessStatus').value = 'Cotización Recibida';
+                    selectSapStatus('Por comprometer');
+                } else if (docType === 'CM') {
+                    document.getElementById('inputCategory').value = 'Prensa y Medios';
+                    document.getElementById('inputRuc').value = '20512348901';
+                    document.getElementById('inputProvider').value = 'Agencia Impulso Comunicaciones S.A.C.';
+                    document.getElementById('inputConcept').value = 'Contrato Marco Servicios Integrales Comunicación';
+                    document.getElementById('inputDescription').value = 'Acuerdo marco anual para campañas de reputación, prensa y diseño.';
+                    document.getElementById('inputAmount').value = '120000.00';
+                    document.getElementById('inputCmNum').value = '4600001892';
+                    document.getElementById('inputCmStart').value = '2026-01-15';
+                    document.getElementById('inputCmEnd').value = '2026-12-31';
+                    document.getElementById('inputManager').value = 'Subgerencia Comunicación';
+                    document.getElementById('inputProcessStatus').value = 'En Ejecución (OE/OC)';
+                    selectSapStatus('Comprometido');
+                } else if (docType === 'SOLPED') {
+                    document.getElementById('inputCategory').value = 'Prensa y Medios';
+                    document.getElementById('inputRuc').value = '20100128056';
+                    document.getElementById('inputProvider').value = 'Empresa Editora El Comercio S.A.';
+                    document.getElementById('inputConcept').value = 'Especial Energía Limpia 2026';
+                    document.getElementById('inputDescription').value = 'Aviso institucional y cobertura digital en portada.';
+                    document.getElementById('inputAmount').value = '28000.00';
+                    document.getElementById('inputSolpedNum').value = '10048920';
+                    document.getElementById('inputSolpedDate').value = '2026-11-17';
+                    document.getElementById('inputManager').value = 'Coord. Prensa y Medios';
+                    document.getElementById('inputProcessStatus').value = 'En Aprobación Compras';
+                    selectSapStatus('Comprometido');
+                } else if (docType === 'HES') {
+                    document.getElementById('inputCategory').value = 'Eventos y Auspicios';
+                    document.getElementById('inputRuc').value = '20604589122';
+                    document.getElementById('inputProvider').value = 'Eventos & Producciones Andes S.A.C.';
+                    document.getElementById('inputConcept').value = 'Encuentro con Líderes Vecinales';
+                    document.getElementById('inputDescription').value = 'Producción técnica, audio, iluminación y logística.';
+                    document.getElementById('inputAmount').value = '21400.00';
+                    document.getElementById('inputSolpedNum').value = '10046102';
+                    document.getElementById('inputSolpedDate').value = '2026-11-01';
+                    document.getElementById('inputCmNum').value = '4600002105';
+                    document.getElementById('inputCmStart').value = '2026-03-01';
+                    document.getElementById('inputCmEnd').value = '2027-02-28';
+                    document.getElementById('inputOeNum').value = '450019401';
+                    document.getElementById('inputOeDate').value = '2026-11-05';
+                    document.getElementById('inputHesNum').value = '50009412';
+                    document.getElementById('inputHesDate').value = '2026-11-17';
+                    document.getElementById('inputManager').value = 'Coord. Eventos y Auspicios';
+                    document.getElementById('inputProcessStatus').value = 'HES Emitida';
+                    selectSapStatus('Liberado');
+                }
+
+                showToast('IA extrajo los datos SAP y preparó la carpeta en OneDrive.');
+
+                if (docType === 'CM') {
+                    previewCurrentUploadedFile();
+                }
+            }, 850);
+        }
+
+        // Previsualizar el archivo recién subido o simulado desde el Bloque 1
+        function previewCurrentUploadedFile() {
+            const fileName = document.getElementById('inputFileName').value.trim() || 'CM_4600001892_AgenciaImpulso.pdf';
+            const cmNum = document.getElementById('inputCmNum').value.trim() || '4600001892';
+            const provider = document.getElementById('inputProvider').value.trim() || 'Agencia Impulso Comunicaciones S.A.C.';
+            const ruc = document.getElementById('inputRuc').value.trim() || '20512348901';
+            const cmStart = document.getElementById('inputCmStart').value || '2026-01-15';
+            const cmEnd = document.getElementById('inputCmEnd').value || '2026-12-31';
+            const currency = document.getElementById('inputCurrency').value || 'S/';
+            const amount = parseFloat(document.getElementById('inputAmount').value) || 120000.00;
+            const concept = document.getElementById('inputConcept').value.trim() || 'Contrato Marco Servicios Comunicación Externa';
+
+            openPdfPreviewModal({
+                fileName,
+                blobUrl: (currentUploadedFileName === fileName) ? currentUploadedBlobUrl : null,
+                cmNum,
+                provider,
+                ruc,
+                cmStart,
+                cmEnd,
+                currency,
+                amount,
+                concept
+            });
+        }
+
+        // Abrir visor de CM directamente desde un registro del Excel Maestro o Tarjeta RUC
+        function openRecordCmPreview(recordId) {
+            const rec = masterRecords.find(r => r.id === recordId);
+            if (!rec) return;
+
+            openPdfPreviewModal({
+                fileName: rec.cmNum ? `CM_${rec.cmNum}_${rec.provider.split(' ')[0]}.pdf` : rec.fileName,
+                blobUrl: rec.blobUrl || null,
+                cmNum: rec.cmNum || 'S/N',
+                provider: rec.provider,
+                ruc: rec.ruc,
+                cmStart: rec.cmStart || '2026-01-01',
+                cmEnd: rec.cmEnd || '2026-12-31',
+                currency: rec.currency,
+                amount: rec.amount,
+                concept: rec.concept
+            });
+        }
+
+        // Renderizar y abrir el Modal de Vista Previa de PDF / Contrato Marco
+        function openPdfPreviewModal(data) {
+            const modal = document.getElementById('pdfPreviewModal');
+            const body = document.getElementById('modalPdfBody');
+            document.getElementById('modalPdfTitle').textContent = data.fileName;
+            document.getElementById('modalCmBadge').textContent = data.cmNum ? `CM N° ${data.cmNum}` : 'Documento PDF';
+
+            if (data.blobUrl) {
+                body.innerHTML = `
+                    <iframe src="${data.blobUrl}" class="w-full h-full rounded-xl bg-white shadow-inner border border-slate-300"></iframe>
+                `;
+            } else {
+                body.innerHTML = `
+                    <div class="bg-white w-full max-w-3xl my-auto rounded-xl shadow-lg border border-slate-300 p-6 sm:p-10 text-slate-800 space-y-6">
+                        <div class="flex items-start justify-between border-b-2 border-calidda-navy pb-4">
+                            <div>
+                                <span class="text-xs font-bold uppercase tracking-wider text-calidda-teal">Gas Natural de Lima y Callao S.A. • Cálidda</span>
+                                <h4 class="text-lg sm:text-xl font-bold text-calidda-navy mt-1">CONTRATO MARCO DE PRESTACIÓN DE SERVICIOS</h4>
+                                <p class="text-xs text-slate-500 font-mono mt-0.5">Documento SAP N° ${data.cmNum} • Archivo: ${data.fileName}</p>
+                            </div>
+                            <span class="bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold px-3 py-1 rounded-full">
+                                VIGENTE
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs">
+                            <div>
+                                <span class="text-slate-400 font-semibold block">PROVEEDOR ADJUDICADO</span>
+                                <span class="font-bold text-slate-900 text-sm">${data.provider}</span>
+                                <span class="font-mono text-slate-600 block mt-0.5">RUC: ${data.ruc}</span>
+                            </div>
+                            <div>
+                                <span class="text-slate-400 font-semibold block">VIGENCIA DEL CONTRATO MARCO</span>
+                                <span class="font-bold text-indigo-800 text-sm">Del ${data.cmStart} al ${data.cmEnd}</span>
+                                <span class="text-slate-600 block mt-0.5">Monto Referencial: <strong>${formatMoney(data.currency, data.amount)}</strong></span>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2 text-xs leading-relaxed text-slate-700">
+                            <h5 class="font-bold text-calidda-navy uppercase">1. Objeto del Contrato Marco</h5>
+                            <p>El presente Contrato Marco regula las condiciones comerciales, tarifas y niveles de servicio para: <strong>${data.concept}</strong>, ejecutables mediante Órdenes de Ejecución (OE) emitidas por Cálidda.</p>
+                            
+                            <h5 class="font-bold text-calidda-navy uppercase pt-2">2. Facturación y Conformidad (HES)</h5>
+                            <p>Todo servicio ejecutado al amparo de este Contrato Marco requerirá la emisión previa de la <strong>SOLPED</strong>, la <strong>OE</strong> correspondiente y la aprobación de la <strong>Hoja de Entrada de Servicio (HES)</strong> para proceder con el pago.</p>
+                        </div>
+
+                        <div class="pt-4 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
+                            <span>Previsualización directa desde OneDrive (sin descargar de correo)</span>
+                            <span class="font-mono text-calidda-blue font-semibold">Validado por IA Cálidda</span>
+                        </div>
+                    </div>
+                `;
+            }
+
+            modal.classList.remove('hidden');
+        }
+
+        function closePdfPreview() {
+            document.getElementById('pdfPreviewModal').classList.add('hidden');
+        }
+
+        // Agregar registro al Excel Maestro y sincronizar con Backend Python si está activo
+        async function addDocumentToExcel(e) {
+            e.preventDefault();
+
+            const chosenSapStatus = document.getElementById('inputSapStatus').value;
+            const fileName = document.getElementById('inputFileName').value.trim();
+            const newRecord = {
+                id: Date.now(),
+                category: document.getElementById('inputCategory').value,
+                ruc: document.getElementById('inputRuc').value.trim(),
+                provider: document.getElementById('inputProvider').value.trim(),
+                concept: document.getElementById('inputConcept').value.trim(),
+                description: document.getElementById('inputDescription').value.trim(),
+                currency: document.getElementById('inputCurrency').value,
+                amount: parseFloat(document.getElementById('inputAmount').value),
+                sapStatus: chosenSapStatus,
+                processStatus: document.getElementById('inputProcessStatus').value,
+                observations: document.getElementById('inputObservations').value.trim() || '-',
+                solpedNum: document.getElementById('inputSolpedNum').value.trim(),
+                solpedDate: document.getElementById('inputSolpedDate').value,
+                cmNum: document.getElementById('inputCmNum').value.trim(),
+                cmStart: document.getElementById('inputCmStart').value,
+                cmEnd: document.getElementById('inputCmEnd').value,
+                oeNum: document.getElementById('inputOeNum').value.trim(),
+                oeDate: document.getElementById('inputOeDate').value,
+                hesNum: document.getElementById('inputHesNum').value.trim(),
+                hesDate: document.getElementById('inputHesDate').value,
+                manager: document.getElementById('inputManager').value.trim(),
+                fileName: fileName,
+                blobUrl: (currentUploadedFileName === fileName) ? currentUploadedBlobUrl : null
+            };
+
+            if (backendOnline) {
+                try {
+                    const fileInput = document.getElementById('fileInput');
+                    if (fileInput.files && fileInput.files.length > 0) {
+                        const formData = new FormData();
+                        formData.append('file', fileInput.files[0]);
+                        formData.append('category', newRecord.category);
+                        formData.append('provider', newRecord.provider);
+                        formData.append('concept', newRecord.concept);
+                        formData.append('description', newRecord.description);
+                        formData.append('currency', newRecord.currency);
+                        formData.append('amount', newRecord.amount);
+                        formData.append('ruc', newRecord.ruc);
+                        formData.append('sap_status', newRecord.sapStatus);
+                        formData.append('observations', newRecord.observations);
+                        formData.append('manager', newRecord.manager);
+                        await fetch(`${API_BASE_URL}/api/upload-and-classify`, { method: 'POST', body: formData });
+                    } else {
+                        await fetch(`${API_BASE_URL}/api/records`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                category: newRecord.category,
+                                ruc: newRecord.ruc,
+                                provider: newRecord.provider,
+                                concept: newRecord.concept,
+                                description: newRecord.description,
+                                currency: newRecord.currency,
+                                amount: newRecord.amount,
+                                sap_status: newRecord.sapStatus,
+                                process_status: newRecord.processStatus,
+                                observations: newRecord.observations,
+                                solped_num: newRecord.solpedNum,
+                                solped_date: newRecord.solpedDate,
+                                cm_num: newRecord.cmNum,
+                                cm_start: newRecord.cmStart,
+                                cm_end: newRecord.cmEnd,
+                                oe_num: newRecord.oeNum,
+                                oe_date: newRecord.oeDate,
+                                hes_num: newRecord.hesNum,
+                                hes_date: newRecord.hesDate,
+                                manager: newRecord.manager,
+                                file_name: newRecord.fileName
+                            })
+                        });
+                    }
+                } catch (err) {
+                    console.warn('Guardado en modo vista previa:', err);
+                }
+            }
+
+            masterRecords.unshift(newRecord);
+            renderAllViews();
+            searchRuc(newRecord.ruc);
+
+            document.getElementById('docForm').reset();
+            currentUploadedBlobUrl = null;
+            currentUploadedFileName = '';
+            selectSapStatus('Por comprometer');
+
+            showToast(backendOnline
+                ? `Guardado físico en OneDrive y Excel .XLSX real como "${chosenSapStatus}".`
+                : `Archivado en OneDrive y registrado en Excel Maestro como "${chosenSapStatus}".`);
+        }
+
+        // Formatear monto
+        function formatMoney(currency, amount) {
+            return `${currency} ${Number(amount).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        }
+
+        // Bloque 2: Buscar estado por RUC
+        function searchRuc(rucInput) {
+            const cleanRuc = (rucInput || '').replace(/\D/g, '');
+            document.getElementById('rucSearchBox').value = cleanRuc;
+            const output = document.getElementById('rucCardOutput');
+
+            if (cleanRuc.length < 11) {
+                output.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">Ingresa un RUC de 11 dígitos para ver su trazabilidad SAP y carpeta OneDrive.</p>`;
+                return;
+            }
+
+            const records = masterRecords.filter(r => r.ruc === cleanRuc);
+
+            if (records.length === 0) {
+                output.innerHTML = `<p class="text-xs text-slate-600 text-center py-4 font-medium">No hay documentos registrados aún para el RUC <span class="font-mono font-bold">${cleanRuc}</span>.</p>`;
+                return;
+            }
+
+            const latest = records[0];
+            const solpedRec = records.find(r => r.solpedNum);
+            const cmRec = records.find(r => r.cmNum);
+            const oeRec = records.find(r => r.oeNum);
+            const hesRec = records.find(r => r.hesNum);
+
+            output.innerHTML = `
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[11px] font-mono font-bold text-calidda-blue bg-blue-50 px-2 py-0.5 rounded">RUC: ${cleanRuc}</span>
+                            <span class="text-[11px] font-semibold text-slate-600 bg-slate-200/70 px-2 py-0.5 rounded">${latest.category}</span>
+                        </div>
+                        <h3 class="text-sm sm:text-base font-bold text-calidda-navy mt-1">${latest.provider}</h3>
+                        <p class="text-[11px] text-slate-500">Último concepto: <strong>${latest.concept}</strong> • Ruta: <span class="font-mono text-[#0078D4]">${buildOneDrivePath(latest)}</span></p>
+                    </div>
+                    <div class="text-left sm:text-right shrink-0">
+                        <span class="text-[11px] text-slate-500 block">Estatus SAP Actual:</span>
+                        ${renderSapStatusBadge(latest.sapStatus)}
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-xs">
+                    <div class="bg-white p-3 rounded-xl border border-slate-200">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase block">SOLPED (Fecha)</span>
+                        <span class="font-bold mt-1 block ${solpedRec ? 'text-blue-700' : 'text-slate-400'}">
+                            ${solpedRec ? `${solpedRec.solpedNum} (${solpedRec.solpedDate || 'S/F'})` : 'Pendiente'}
+                        </span>
+                    </div>
+
+                    <div class="bg-white p-3 rounded-xl border border-slate-200">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase block">CM (Inicio - Final)</span>
+                        <span class="font-bold mt-1 block ${cmRec ? 'text-indigo-700' : 'text-slate-400'}">
+                            ${cmRec ? `${cmRec.cmNum} (${cmRec.cmStart} al ${cmRec.cmEnd})` : 'Sin CM (Puntual)'}
+                        </span>
+                        ${cmRec ? `
+                            <button type="button" onclick="openRecordCmPreview(${cmRec.id})"
+                                    class="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2.5 py-1 rounded-lg transition cursor-pointer">
+                                <i class="ph-fill ph-file-pdf text-rose-500"></i>
+                                <span>Ver PDF del CM</span>
+                            </button>
+                        ` : ''}
+                    </div>
+
+                    <div class="bg-white p-3 rounded-xl border border-slate-200">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase block">OE / OC (Fecha)</span>
+                        <span class="font-bold mt-1 block ${oeRec ? 'text-sky-700' : 'text-slate-400'}">
+                            ${oeRec ? `${oeRec.oeNum} (${oeRec.oeDate || 'S/F'})` : 'Por emitir'}
+                        </span>
+                    </div>
+
+                    <div class="bg-white p-3 rounded-xl border border-slate-200">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase block">HES (Fecha)</span>
+                        <span class="font-bold mt-1 block ${hesRec ? 'text-emerald-700' : 'text-slate-400'}">
+                            ${hesRec ? `${hesRec.hesNum} (${hesRec.hesDate || 'S/F'})` : 'Pendiente ejecución'}
+                        </span>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Badge de Estatus del SAP
+        function renderSapStatusBadge(sapStatus) {
+            const styles = {
+                'Por comprometer': 'bg-amber-100 text-amber-900 border border-amber-300',
+                'Comprometido': 'bg-blue-100 text-blue-900 border border-blue-300',
+                'Liberado': 'bg-emerald-100 text-emerald-900 border border-emerald-300',
+                'Anulado': 'bg-rose-100 text-rose-900 border border-rose-300'
+            };
+            const cls = styles[sapStatus] || 'bg-slate-100 text-slate-700';
+            return `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${cls}">${sapStatus}</span>`;
+        }
+
+        // Bloque 3: Renderizar Tabla Excel Maestro con todas las columnas solicitadas
+        function renderExcelTable() {
+            const tbody = document.getElementById('excelTableBody');
+            let list = [...masterRecords];
+
+            if (activeSapFilter !== 'Todos') {
+                list = list.filter(r => r.sapStatus === activeSapFilter);
+            }
+
+            if (list.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="13" class="py-6 text-center text-slate-500">
+                            No hay registros en el Excel Maestro para el filtro <strong>"${activeSapFilter}"</strong>.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = list.map(rec => {
+                const solpedCell = rec.solpedNum ? `<span class="font-mono font-bold text-blue-900">${rec.solpedNum}</span><br><span class="text-[10px] text-slate-500">${rec.solpedDate || '-'}</span>` : '<span class="text-slate-400">-</span>';
+                const cmCell = rec.cmNum
+                    ? `<div class="flex items-center justify-between gap-1.5">
+                           <div>
+                               <span class="font-mono font-bold text-indigo-900">${rec.cmNum}</span><br>
+                               <span class="text-[10px] text-slate-500">${rec.cmStart || '?'} → ${rec.cmEnd || '?'}</span>
+                           </div>
+                           <button type="button" onclick="event.stopPropagation(); openRecordCmPreview(${rec.id})" title="Previsualizar PDF del Contrato Marco"
+                                   class="bg-indigo-100 hover:bg-indigo-200 text-indigo-800 px-1.5 py-1 rounded text-[10px] font-bold flex items-center gap-0.5 cursor-pointer shrink-0">
+                               <i class="ph-fill ph-file-pdf text-rose-600"></i> Ver
+                           </button>
+                       </div>`
+                    : '<span class="text-slate-400">-</span>';
+                const oeCell = rec.oeNum ? `<span class="font-mono font-bold text-sky-900">${rec.oeNum}</span><br><span class="text-[10px] text-slate-500">${rec.oeDate || '-'}</span>` : '<span class="text-slate-400">-</span>';
+                const hesCell = rec.hesNum ? `<span class="font-mono font-bold text-emerald-900">${rec.hesNum}</span><br><span class="text-[10px] text-slate-500">${rec.hesDate || '-'}</span>` : '<span class="text-slate-400">-</span>';
+                const oneDrivePath = buildOneDrivePath(rec);
+
+                return `
+                    <tr class="hover:bg-slate-50 transition cursor-pointer" onclick="searchRuc('${rec.ruc}')">
+                        <td class="py-2.5 px-2.5 font-semibold text-slate-700 whitespace-nowrap">${rec.category}</td>
+                        <td class="py-2.5 px-2.5 text-slate-800">
+                            <div class="font-bold text-calidda-navy whitespace-nowrap">${rec.provider}</div>
+                            <div class="text-[10px] font-mono text-slate-400">RUC: ${rec.ruc}</div>
+                        </td>
+                        <td class="py-2.5 px-2.5 font-semibold text-slate-800 min-w-[140px]">${rec.concept}</td>
+                        <td class="py-2.5 px-2.5 text-slate-600 min-w-[180px] max-w-[230px]">${rec.description}</td>
+                        <td class="py-2.5 px-2.5 text-right font-bold text-slate-800 whitespace-nowrap">${formatMoney(rec.currency, rec.amount)}</td>
+                        <td class="py-2.5 px-2.5 whitespace-nowrap">${renderSapStatusBadge(rec.sapStatus)}</td>
+                        <td class="py-2.5 px-2.5 whitespace-nowrap">
+                            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">${rec.processStatus}</span>
+                        </td>
+                        <td class="py-2.5 px-2.5 text-slate-600 min-w-[160px] max-w-[210px]">${rec.observations || '-'}</td>
+                        <td class="py-2.5 px-2.5 whitespace-nowrap bg-blue-50/30">${solpedCell}</td>
+                        <td class="py-2.5 px-2.5 whitespace-nowrap bg-indigo-50/30">${cmCell}</td>
+                        <td class="py-2.5 px-2.5 whitespace-nowrap bg-sky-50/30">${oeCell}</td>
+                        <td class="py-2.5 px-2.5 whitespace-nowrap bg-emerald-50/30">${hesCell}</td>
+                        <td class="py-2.5 px-2.5 text-[#0078D4] font-mono text-[10px] max-w-[170px] truncate" title="${oneDrivePath}">
+                            <i class="ph-fill ph-cloud-check"></i> ${rec.fileName}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // Exportar tabla real a Excel (.CSV con BOM UTF-8) con las columnas exactas
+        function downloadExcelCSV() {
+            const headers = [
+                'Categoria',
+                'RUC',
+                'Proveedor',
+                'Concepto',
+                'Descripcion',
+                'Moneda',
+                'Monto',
+                'Estatus del SAP',
+                'Estatus del Proceso',
+                'Observacion',
+                'SOLPED',
+                'Fecha SOLPED',
+                'CM',
+                'Fecha Inicio CM',
+                'Fecha Final CM',
+                'OE',
+                'Fecha OE',
+                'HES',
+                'Fecha HES',
+                'Ruta OneDrive'
+            ];
+
+            const rows = masterRecords.map(r => [
+                `"${(r.category || '').replace(/"/g, '""')}"`,
+                `"${r.ruc}"`,
+                `"${(r.provider || '').replace(/"/g, '""')}"`,
+                `"${(r.concept || '').replace(/"/g, '""')}"`,
+                `"${(r.description || '').replace(/"/g, '""')}"`,
+                `"${r.currency}"`,
+                r.amount.toFixed(2),
+                `"${r.sapStatus}"`,
+                `"${r.processStatus}"`,
+                `"${(r.observations || '').replace(/"/g, '""')}"`,
+                `"${r.solpedNum || ''}"`,
+                `"${r.solpedDate || ''}"`,
+                `"${r.cmNum || ''}"`,
+                `"${r.cmStart || ''}"`,
+                `"${r.cmEnd || ''}"`,
+                `"${r.oeNum || ''}"`,
+                `"${r.oeDate || ''}"`,
+                `"${r.hesNum || ''}"`,
+                `"${r.hesDate || ''}"`,
+                `"${buildOneDrivePath(r)}"`
+            ]);
+
+            const csv = '\uFEFF' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Excel_Maestro_SAP_Calidda_${new Date().toISOString().slice(0, 10)}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+
+            showToast('Excel Maestro (.CSV) con todas las columnas SAP descargado.');
+        }
+
+        // =====================================================================
+        // LÓGICA DEL ASISTENTE FLOTANTE (PERSONA + NUBE DE SIGUIENTE MOVIMIENTO)
+        // =====================================================================
+        function toggleAssistant() {
+            const cloud = document.getElementById('assistantCloud');
+            cloud.classList.toggle('hidden');
+            if (!cloud.classList.contains('hidden')) {
+                document.getElementById('assistantInput').focus();
+            }
+        }
+
+        function askAssistantQuick(questionText) {
+            document.getElementById('assistantCloud').classList.remove('hidden');
+            appendAssistantMessage('user', questionText);
+            const answer = generateNextStepReply(questionText);
+            setTimeout(() => appendAssistantMessage('bot', answer), 220);
+        }
+
+        function handleAssistantSubmit(e) {
+            e.preventDefault();
+            const input = document.getElementById('assistantInput');
+            const text = input.value.trim();
+            if (!text) return;
+
+            appendAssistantMessage('user', text);
+            input.value = '';
+
+            const answer = generateNextStepReply(text);
+            setTimeout(() => appendAssistantMessage('bot', answer), 250);
+        }
+
+        function appendAssistantMessage(sender, htmlContent) {
+            const box = document.getElementById('assistantMessages');
+            const div = document.createElement('div');
+            if (sender === 'user') {
+                div.className = 'bg-calidda-navy text-white rounded-xl p-2.5 ml-8 shadow-2xs';
+                div.textContent = htmlContent;
+            } else {
+                div.className = 'bg-white border border-slate-200 rounded-xl p-3 mr-4 text-slate-700 shadow-2xs leading-relaxed';
+                div.innerHTML = htmlContent;
+            }
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function generateNextStepReply(query) {
+            const q = query.toLowerCase();
+
+            if (q.includes('onedrive') || q.includes('carpeta') || q.includes('nube') || q.includes('guardar')) {
+                return `<strong>¡Sí se puede automatizar al 100%!</strong><br>En Microsoft 365 (Teams + Power Automate + SharePoint/OneDrive), cada vez que subes un archivo al canal de Teams:<br>1. La IA lee el RUC, Categoría y Tipo de Documento.<br>2. Crea automáticamente la carpeta <code>/Cálidda_ComExterna/2026/[Categoría]/[RUC_Proveedor]/</code> en OneDrive.<br>3. Guarda el PDF ordenado y escribe el enlace directo en la fila del Excel Maestro.`;
+            }
+
+            const rucMatch = q.match(/\d{11}/);
+            if (rucMatch) {
+                const ruc = rucMatch[0];
+                const recs = masterRecords.filter(r => r.ruc === ruc);
+                if (recs.length === 0) {
+                    return `No encontré registros para el RUC <strong>${ruc}</strong>. <br>👉 <strong>Siguiente movimiento:</strong> Sube su cotización en el Bloque 1 con estatus SAP <em>"Por comprometer"</em>.`;
+                }
+                const last = recs[0];
+                let nextAction = '';
+                if (last.sapStatus === 'Por comprometer') {
+                    nextAction = 'Crear la <strong>SOLPED</strong> en SAP con su fecha y pasar el estatus a <em>Comprometido</em>.';
+                } else if (last.sapStatus === 'Comprometido' && !last.oeNum) {
+                    nextAction = 'Hacer seguimiento para que Compras emita la <strong>OE (Orden de Ejecución)</strong> asociándola a su CM o SOLPED.';
+                } else if (last.sapStatus === 'Comprometido' && last.oeNum && !last.hesNum) {
+                    nextAction = 'Una vez culminado el servicio, generar la <strong>HES</strong> y registrar su fecha para cambiar el estatus SAP a <em>Liberado</em>.';
+                } else if (last.sapStatus === 'Liberado') {
+                    nextAction = 'La <strong>HES</strong> ya está emitida (<em>Liberado</em>). Enviar el número de HES al proveedor para su facturación.';
+                } else {
+                    nextAction = 'Este registro figura como <strong>Anulado</strong>; no requiere acciones adicionales.';
+                }
+                return `Para <strong>${last.provider}</strong> (Estatus SAP: <em>${last.sapStatus}</em>):<br>👉 <strong>Siguiente movimiento:</strong> ${nextAction}`;
+            }
+
+            if (q.includes('por comprometer') || q.includes('cotizacion') || q.includes('cotización')) {
+                const pendingCount = masterRecords.filter(r => r.sapStatus === 'Por comprometer').length;
+                return `Tienes <strong>${pendingCount} servicio(s) Por comprometer</strong>.<br>👉 <strong>Siguiente movimiento:</strong> Genera la <strong>SOLPED</strong> en SAP, registra su número y fecha en el Excel y pásalo a <em>Comprometido</em>.`;
+            }
+
+            if (q.includes('solped')) {
+                return `Con la <strong>SOLPED</strong> creada (estatus <em>Comprometido</em>):<br>👉 <strong>Siguiente movimiento:</strong> Verificar si tiene <strong>CM (Contrato Marco)</strong> vigente (revisando fecha inicio y final) para emitir la <strong>OE (Orden de Ejecución)</strong>.`;
+            }
+
+            if (q.includes('hes') || q.includes('liberado')) {
+                return `Cuando el proveedor entrega el servicio conforme, emites la <strong>HES</strong> y anotas su fecha:<br>👉 <strong>Siguiente movimiento:</strong> El estatus SAP pasa a <em>Liberado</em> y le compartes el N° de HES al proveedor para que facture.`;
+            }
+
+            return `El flujo en tu Excel Maestro sigue este orden:<br><strong>1. Por comprometer</strong> (Cotización) ➔ <strong>2. Comprometido</strong> (SOLPED + CM + OE con fechas) ➔ <strong>3. Liberado</strong> (HES + fecha) ➔ <strong>4. Facturado/Pagado</strong>.<br>¿Sobre qué paso o RUC deseas consultar?`;
+        }
+    </script>
+</body>
+</html>
